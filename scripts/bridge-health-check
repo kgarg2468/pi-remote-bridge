@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LOG_FILE="${LOG_FILE:-/var/log/bridge-health.log}"
+TARGET_HOSTS="${TARGET_HOSTS:-}"
+TS_BIN="$(command -v tailscale || true)"
+DATE="$(date -Is)"
+
+if [[ -f /etc/pi-remote-bridge/bridge.env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source /etc/pi-remote-bridge/bridge.env
+  set +a
+fi
+
+log() {
+  echo "${DATE} $*" | sudo tee -a "$LOG_FILE" >/dev/null
+}
+
+check_tcp() {
+  local label="$1"
+  local host="$2"
+  local port="$3"
+
+  if timeout 10 bash -c ":</dev/tcp/${host}/${port}" >/dev/null 2>&1; then
+    log "${label} tcp/${port} reachable"
+  else
+    log "${label} tcp/${port} not reachable"
+  fi
+}
+
+log "health-check start"
+
+if ! ping -c 2 -W 3 1.1.1.1 >/dev/null 2>&1; then
+  log "internet ping failed; restarting NetworkManager"
+  sudo systemctl restart NetworkManager || true
+  sleep 10
+fi
+
+if [[ -n "$TS_BIN" ]]; then
+  if ! "$TS_BIN" status >/dev/null 2>&1; then
+    log "tailscale status failed; restarting tailscaled"
+    sudo systemctl restart tailscaled || true
+    sleep 10
+  fi
+else
+  log "tailscale binary missing"
+fi
+
+if [[ -z "$TARGET_HOSTS" ]]; then
+  log "no target hosts configured"
+else
+  IFS=',' read -r -a target_entries <<<"$TARGET_HOSTS"
+  for entry in "${target_entries[@]}"; do
+    entry="${entry//[[:space:]]/}"
+    [[ -z "$entry" ]] && continue
+    host="${entry%:*}"
+    port="${entry##*:}"
+    if [[ "$host" == "$port" ]]; then
+      port="22"
+    fi
+    check_tcp "$host" "$host" "$port"
+  done
+fi
+
+log "health-check end"
+

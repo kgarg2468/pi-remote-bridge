@@ -1,0 +1,10 @@
+[Unit]
+Description=Pi remote bridge network and Tailscale health check
+Wants=network-online.target
+After=network-online.target tailscaled.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/pi-remote-bridge/bridge.env
+ExecStart=/usr/local/bin/bridge-health-check
+

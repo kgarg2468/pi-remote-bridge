@@ -1,0 +1,22 @@
+.DS_Store
+
+# Local secrets and generated artifacts
+.env
+.env.*
+!.env.example
+config/bridge.env
+secrets/
+downloads/
+*.img
+*.img.xz
+*.sha256
+
+# Local logs and runtime output
+logs/
+*.log
+
+# Local development state
+.cache/
+.worktrees/
+worktrees/
+
